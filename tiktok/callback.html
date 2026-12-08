@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TikTok connected – Vice City Clips</title>
+<style>body{font-family:system-ui,sans-serif;max-width:680px;margin:60px auto;padding:0 20px;line-height:1.6;color:#222}code{display:block;word-break:break-all;background:#f3f3f3;padding:12px;border-radius:6px}button{margin-top:10px;padding:8px 16px;font-size:16px}</style></head>
+<body>
+<h1 id="h">TikTok</h1>
+<p id="t"></p>
+<code id="c"></code>
+<button id="b" hidden>Copy</button>
+<p><a href="../privacy.html">Privacy Policy</a> · <a href="../terms.html">Terms of Service</a></p>
+<script>
+var q=new URLSearchParams(location.search),code=q.get('code'),err=q.get('error');
+var h=document.getElementById('h'),t=document.getElementById('t'),c=document.getElementById('c'),b=document.getElementById('b');
+if(code){h.textContent='TikTok account authorized';t.textContent='Copy this code and paste it into the setup script on your computer (valid for a few minutes):';c.textContent=code;b.hidden=false;
+ b.onclick=function(){navigator.clipboard.writeText(code);b.textContent='Copied';};}
+else if(err){h.textContent='Authorization failed';t.textContent=err+': '+(q.get('error_description')||'');c.hidden=true;}
+else{t.textContent='This page receives the TikTok login result for the Vice City Clips publishing tool.';c.hidden=true;}
+</script>
+</body></html>
