@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="sk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Vice City — ovládanie klipov</title>
+<style>
+:root{--bg:#0f1115;--card:#181b22;--line:#2a2f3a;--txt:#e8eaf0;--mut:#8b93a5;--ok:#2ecc71;--bad:#e5484d;--acc:#ff4fa3;--warn:#f5a524}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--txt);font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+header{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line);padding:10px 14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+h1{font-size:16px;margin:0 8px 0 0}
+nav{display:flex;gap:6px;flex-wrap:wrap}
+nav button,.btn{background:var(--card);color:var(--txt);border:1px solid var(--line);border-radius:8px;padding:8px 12px;font:inherit;cursor:pointer}
+nav button.on{border-color:var(--acc);color:var(--acc)}
+.btn.ok{background:var(--ok);border-color:var(--ok);color:#06210f;font-weight:600}
+.btn.bad{background:var(--bad);border-color:var(--bad);color:#fff;font-weight:600}
+.btn.sm{padding:6px 10px;font-size:13px}
+main{padding:14px;max-width:1100px;margin:0 auto}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden;display:flex;flex-direction:column}
+.card video{width:100%;aspect-ratio:9/16;max-height:60vh;background:#000;object-fit:contain}
+.card .b{padding:10px 12px;display:flex;flex-direction:column;gap:8px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.tag{font-size:12px;padding:2px 8px;border-radius:999px;border:1px solid var(--line);color:var(--mut)}
+.tag.hi{color:var(--ok);border-color:var(--ok)}
+.mut{color:var(--mut);font-size:13px}
+.cap{font-size:13px;white-space:pre-wrap;background:#12151b;border:1px solid var(--line);border-radius:8px;padding:8px}
+input{background:#12151b;color:var(--txt);border:1px solid var(--line);border-radius:8px;padding:10px;font:inherit;width:100%}
+.login{max-width:340px;margin:12vh auto;display:flex;flex-direction:column;gap:10px;padding:0 14px}
+.empty{color:var(--mut);padding:40px 0;text-align:center}
+.stat{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+.stat .card{padding:12px}
+.big{font-size:26px;font-weight:700}
+.warn{color:var(--warn)}.bad-t{color:var(--bad)}.ok-t{color:var(--ok)}
+.msg{position:fixed;bottom:14px;left:50%;transform:translateX(-50%);background:#222833;border:1px solid var(--line);padding:8px 14px;border-radius:8px;z-index:9}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="msg" class="msg" style="display:none"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+const SB_URL = "https://fryawegjlfwygkzbclrh.supabase.co";
+const SB_KEY = "sb_publishable_szxWm_TRUCxluJjCjk7SBQ_V-q_qZP1";
+const sb = supabase.createClient(SB_URL, SB_KEY);
+const BRAND = {"8057545":"Vice City Moments","8180848":"Vice Clips Daily","8179149":"Momentky (SK/CZ)"};
+const $ = (s, r=document) => r.querySelector(s);
+let tab = "kontrola";
+
+function esc(t){return String(t??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+function toast(t){const m=$("#msg");m.textContent=t;m.style.display="block";setTimeout(()=>m.style.display="none",2200);}
+function ago(ts){if(!ts)return "—";const h=(Date.now()-new Date(ts))/36e5;return h<1?Math.round(h*60)+" min":h<48?h.toFixed(1)+" h":Math.round(h/24)+" d";}
+function done(){try{return JSON.parse(localStorage.getItem("tt_done")||"[]")}catch{return[]}}
+function setDone(id,on){let d=done().filter(x=>x!==id);if(on)d.push(id);try{localStorage.setItem("tt_done",JSON.stringify(d))}catch{}}
+
+async function boot(){
+  const {data:{session}} = await sb.auth.getSession();
+  session ? shell() : loginView();
+}
+function loginView(){
+  $("#app").innerHTML = `<div class="login"><h1>Vice City — ovládanie</h1>
+  <input id="em" type="email" placeholder="e-mail" autocomplete="username">
+  <input id="pw" type="password" placeholder="heslo (min. 8 znakov)" autocomplete="current-password">
+  <button class="btn ok" id="in">Prihlásiť</button>
+  <button class="btn" id="up">Prvý raz: registrovať (potvrď e-mail)</button></div>`;
+  $("#in").onclick = async()=>{const {error}=await sb.auth.signInWithPassword({email:$("#em").value.trim(),password:$("#pw").value});error?toast(error.message):boot();};
+  $("#up").onclick = async()=>{const {error}=await sb.auth.signUp({email:$("#em").value.trim(),password:$("#pw").value});toast(error?error.message:"Pozri e-mail a klikni na potvrdenie, potom sa prihlás.");};
+}
+function shell(){
+  $("#app").innerHTML = `<header><h1>Vice City</h1><nav id="nav"></nav><span style="flex:1"></span><button class="btn sm" id="out">Odhlásiť</button></header><main id="main"></main>`;
+  $("#out").onclick = async()=>{await sb.auth.signOut();boot();};
+  const T=[["kontrola","Na kontrolu"],["fronta","Fronta"],["tiktok","TikTok ručne"],["stav","Stav"]];
+  $("#nav").innerHTML = T.map(([k,l])=>`<button data-k="${k}" class="${k===tab?"on":""}">${l}</button>`).join("");
+  $("#nav").onclick = e=>{const k=e.target.dataset.k;if(k){tab=k;shell();}};
+  render();
+}
+async function render(){
+  const m=$("#main"); m.innerHTML='<div class="empty">Načítavam…</div>';
+  if(tab==="kontrola") return viewKontrola(m);
+  if(tab==="fronta") return viewFronta(m);
+  if(tab==="tiktok") return viewTikTok(m);
+  return viewStav(m);
+}
+function card(c, btns, extra=""){
+  return `<div class="card" data-id="${c.id}"><video src="${esc(c.verejny_url)}" controls preload="metadata" playsinline></video>
+  <div class="b"><div class="row"><span class="tag">${esc(BRAND[c.blog_id]||c.blog_id)}</span><span class="tag">${esc(c.streamer)}</span><span class="tag ${c.skore>=8?"hi":""}">skóre ${c.skore}</span><span class="mut">${ago(c.vytvorene)}</span></div>
+  <div><b>${esc(c.titulok)}</b></div>${extra}<div class="row">${btns}</div></div></div>`;
+}
+async function viewKontrola(m){
+  const od36=new Date(Date.now()-36*36e5).toISOString();
+  const {data,error}=await sb.from("na_postnutie").select("*").eq("rezim","kontrola").eq("kontrola_stav","caka").gte("vytvorene",od36).not("verejny_url","is",null).order("vytvorene",{ascending:false}).limit(60);
+  if(error) return m.innerHTML=`<div class="empty bad-t">${esc(error.message)}</div>`;
+  if(!data.length) return m.innerHTML='<div class="empty">Nič na kontrolu 🎉</div>';
+  m.innerHTML = `<p class="mut">Iba nové klipy (do 36 h), ktoré zastavil NSFW filter alebo prišli bez AI. Pozri celé video. „Pushnúť" ho postne hneď (do 10 min), „Schváliť" ho dá do najbližšieho slotu.</p><div class="grid">${data.map(c=>card(c,`<button class="btn ok" data-a="push">Pushnúť</button><button class="btn" data-a="ok">Schváliť</button><button class="btn bad" data-a="no">Zamietnuť</button>`)).join("")}</div>`;
+  m.onclick = async e=>{const a=e.target.dataset.a;if(!a)return;const id=+e.target.closest(".card").dataset.id;
+    const now=new Date().toISOString();
+    const patch = a==="push" ? {postnute:false,rezim:null,kontrola_stav:"push",vytvorene:now} : a==="ok" ? {postnute:false,rezim:null,kontrola_stav:"schvalene",vytvorene:now} : {kontrola_stav:"zamietnute"};
+    const {error}=await sb.from("na_postnutie").update(patch).eq("id",id);
+    if(error) return toast(error.message); e.target.closest(".card").remove(); toast(a==="push"?"Pushnuté → postne sa do 10 min":a==="ok"?"Schválené → fronta":"Zamietnuté");};
+}
+async function viewFronta(m){
+  const {data,error}=await sb.from("na_postnutie").select("*").eq("postnute",false).order("skore",{ascending:false}).order("vytvorene",{ascending:false}).limit(60);
+  if(error) return m.innerHTML=`<div class="empty bad-t">${esc(error.message)}</div>`;
+  if(!data.length) return m.innerHTML='<div class="empty">Fronta je prázdna.</div>';
+  m.innerHTML = `<p class="mut">Čaká na slot. Klip starší ako 36 h sa automaticky preskočí.</p><div class="grid">${data.map(c=>card(c,`<button class="btn ok sm" data-a="push">Pushnúť</button><button class="btn bad sm" data-a="skip">Zrušiť</button><button class="btn sm" data-a="rev">Vrátiť na kontrolu</button>`,`<div class="cap">${esc(c.tiktok_text||c.popis)}</div>`)).join("")}</div>`;
+  m.onclick = async e=>{const a=e.target.dataset.a;if(!a)return;const id=+e.target.closest(".card").dataset.id;
+    const patch = a==="push" ? {postnute:false,rezim:null,kontrola_stav:"push",vytvorene:new Date().toISOString()} : a==="skip" ? {postnute:true,rezim:"preskocene"} : {postnute:true,rezim:"kontrola",kontrola_stav:"caka"};
+    const {error}=await sb.from("na_postnutie").update(patch).eq("id",id);
+    if(error) return toast(error.message); e.target.closest(".card").remove(); toast("Hotovo");};
+}
+async function viewTikTok(m){
+  const since=new Date(Date.now()-72*36e5).toISOString();
+  const {data,error}=await sb.from("na_postnutie").select("*").gte("vytvorene",since).not("verejny_url","is",null).order("skore",{ascending:false}).limit(80);
+  if(error) return m.innerHTML=`<div class="empty bad-t">${esc(error.message)}</div>`;
+  const ok=(data||[]).filter(c=>c.rezim!=="kontrola"&&c.kontrola_stav!=="zamietnute"&&c.rezim!=="preskocene"||(c.rezim==="preskocene"&&c.skore>=7));
+  const d=done(); const list=ok.filter(c=>!d.includes(c.id));
+  if(!list.length) return m.innerHTML='<div class="empty">Všetko je vybavené.</div>';
+  m.innerHTML = `<p class="mut">Klipy za 72 h na ručné naplánovanie v TikToku (web → Nahrať → Naplánovať). Skopíruj popis, stiahni video, potom odškrtni.</p><div class="grid">${list.map(c=>card(c,`<button class="btn sm" data-a="cp">Kopírovať popis</button><button class="btn sm" data-a="dl">Stiahnuť</button><button class="btn ok sm" data-a="done">Hotovo</button>`,`<div class="cap">${esc(c.tiktok_text||c.popis)}</div>`)).join("")}</div>`;
+  const byId=Object.fromEntries(list.map(c=>[c.id,c]));
+  m.onclick = async e=>{const a=e.target.dataset.a;if(!a)return;const el=e.target.closest(".card");const c=byId[+el.dataset.id];
+    if(a==="cp"){try{await navigator.clipboard.writeText(c.tiktok_text||c.popis||"");toast("Skopírované");}catch{toast("Nepodarilo sa kopírovať");}}
+    if(a==="dl"){try{const r=await fetch(c.verejny_url);const b=await r.blob();const u=URL.createObjectURL(b);const x=document.createElement("a");x.href=u;x.download=c.subor||"klip.mp4";x.click();URL.revokeObjectURL(u);}catch{window.open(c.verejny_url,"_blank");}}
+    if(a==="done"){setDone(c.id,true);el.remove();}};
+}
+async function viewStav(m){
+  const since=new Date(Date.now()-24*36e5).toISOString();
+  const [last,q,per]=await Promise.all([
+    sb.from("na_postnutie").select("vytvorene,klip_vytvoreny").order("vytvorene",{ascending:false}).limit(1),
+    sb.from("na_postnutie").select("id,skore,rezim,kontrola_stav,postnute").eq("postnute",false),
+    sb.from("na_postnutie").select("blog_id,datum_postu,rezim").not("datum_postu","is",null).order("datum_postu",{ascending:false}).limit(200)]);
+  const lastT=last.data?.[0]?.vytvorene; const hrs=lastT?(Date.now()-new Date(lastT))/36e5:999;
+  const kon=(await sb.from("na_postnutie").select("id",{count:"exact",head:true}).eq("rezim","kontrola").eq("kontrola_stav","caka")).count;
+  const pb={}; (per.data||[]).forEach(r=>{if(!pb[r.blog_id])pb[r.blog_id]=r.datum_postu;});
+  const cls=hrs>8?"bad-t":hrs>4?"warn":"ok-t";
+  m.innerHTML = `<div class="stat">
+   <div class="card"><div class="mut">Posledný klip prišiel pred</div><div class="big ${cls}">${ago(lastT)}</div><div class="mut">${hrs>8?"Pipeline na Macu pravdepodobne stojí (spánok? USB KINGSTON?)":"Pipeline žije"}</div></div>
+   <div class="card"><div class="mut">Vo fronte</div><div class="big">${q.data?.length??0}</div></div>
+   <div class="card"><div class="mut">Na kontrolu</div><div class="big ${kon?"warn":""}">${kon??0}</div></div>
+   ${Object.entries(BRAND).map(([id,n])=>`<div class="card"><div class="mut">${n} — posledný post</div><div class="big">${pb[id]?ago(pb[id]):"—"}</div></div>`).join("")}
+  </div>`;
+}
+sb.auth.onAuthStateChange(()=>{});
+boot();
+</script>
+</body>
+</html>
